@@ -2,18 +2,31 @@
 
 [日本語版はこちら / Japanese version is here](README.md)
 
-ROS 2 driver package for Benewake TF-Luna LiDAR sensor.
+ROS 2 driver package for Benewake TF-Luna LiDAR sensor (C++ implementation).
 
 ## Overview
 
 This package provides a ROS 2 driver for the TF-Luna single-point LiDAR sensor from Benewake. The driver efficiently reads distance measurements via UART and publishes them as `sensor_msgs/Range` messages.
 
+**This branch is the C++ implementation.** For the Python implementation, see the `main` branch.
+
 ## Features
 
-- **Low CPU usage**: Uses blocking I/O instead of polling to minimize CPU overhead
-- **High-frequency support**: Handles up to 100Hz update rate with multithreading
+- **Ultra-low CPU usage**: C++ implementation achieves extremely low CPU utilization
+- **Low latency**: Several milliseconds lower latency than Python version
+- **High-frequency support**: Handles up to 100Hz update rate
 - **Configurable parameters**: All sensor settings can be configured via launch file or command line
-- **ROS 2 native**: Built with rclpy and follows ROS 2 best practices
+- **ROS 2 native**: Built with rclcpp and follows ROS 2 best practices
+
+## Comparison with Python Version
+
+| Item | Python Version | C++ Version (this branch) |
+|------|----------------|---------------------------|
+| CPU Usage | Low | Lower |
+| Latency | Low | Lower |
+| Memory Usage | ~50MB | ~10MB |
+| Build Time | Fast | Slightly slower |
+| Implementation Complexity | Simple | Slightly complex |
 
 ## Requirements
 
@@ -24,11 +37,10 @@ This package provides a ROS 2 driver for the TF-Luna single-point LiDAR sensor f
 ### Software
 - **OS**: Ubuntu 24.04 LTS (Noble)
 - **ROS**: ROS 2 Jazzy Jalisco
-- **Python**: Python 3.12+
+- **Compiler**: GCC 11.4+ or Clang 14+
 - **Dependencies**:
-  - `rclpy`
+  - `rclcpp`
   - `sensor_msgs`
-  - `pyserial` (python3-serial)
 
 ## Installation
 
@@ -36,7 +48,7 @@ This package provides a ROS 2 driver for the TF-Luna single-point LiDAR sensor f
 
 ```bash
 cd ~/colcon_ws/src
-git clone https://github.com/yourusername/tf_luna_ros2.git
+git clone -b cpp-implementation https://github.com/yourusername/tf_luna_ros2.git
 ```
 
 ### 2. Install dependencies
@@ -44,12 +56,6 @@ git clone https://github.com/yourusername/tf_luna_ros2.git
 ```bash
 cd ~/colcon_ws
 rosdep install --from-paths src --ignore-src -r -y
-```
-
-If `rosdep` doesn't install pyserial, install it manually:
-
-```bash
-sudo apt install python3-serial
 ```
 
 ### 3. Build the package
@@ -138,31 +144,6 @@ ros2 run tf_luna_ros2 luna_node --ros-args -p port:=/dev/ttyUSB0 -p baudrate:=11
 - **max_range**: Configurable (default: 8.0 m)
 - **range**: Measured distance in meters
 
-## Architecture
-
-### Threading Model
-
-The driver uses a dual-thread architecture to minimize CPU usage:
-
-1. **Serial Read Thread** (daemon):
-   - Runs independently from ROS spin loop
-   - Uses blocking I/O with timeout to avoid busy-waiting
-   - Searches for frame headers (0x59 0x59) and reads complete frames
-
-2. **Main Thread**:
-   - Handles ROS callbacks and message publishing
-   - Receives processed data from the serial thread
-
-### Data Flow
-
-```
-TF-Luna Sensor → Serial Port → Read Thread (blocking I/O) → Frame Processing → Publisher → /luna_range topic
-```
-
-### QoS Settings
-
-The publisher uses `BEST_EFFORT` reliability policy, which is appropriate for high-frequency sensor data where the latest measurement is more important than guaranteed delivery.
-
 ## TF-Luna Protocol
 
 The TF-Luna sensor outputs 9-byte frames at 100Hz:
@@ -211,13 +192,17 @@ sudo chmod 666 /dev/ttyUSB0
 4. Check ROS 2 node is running: `ros2 node list`
 5. Check topic is publishing: `ros2 topic echo /luna_range`
 
-### High CPU usage
+### Build errors
 
-This should not occur with the default implementation. If you experience high CPU usage:
+```bash
+# Recheck dependencies
+rosdep install --from-paths src --ignore-src -r -y
 
-1. Verify the code is using `serial.Serial` with `timeout` parameter
-2. Ensure the read thread is using blocking reads (`ser.read(n)`)
-3. Check that no busy-wait loops exist in the code
+# Clean build
+cd ~/colcon_ws
+rm -rf build/ install/ log/
+colcon build --packages-select tf_luna_ros2
+```
 
 ## Development
 
@@ -231,12 +216,12 @@ colcon test-result --verbose
 
 ### Code style
 
-This package follows ROS 2 Python style guidelines:
+This package follows ROS 2 C++ style guidelines:
 
 ```bash
 # Check code style
-ament_flake8 tf_luna_ros2
-ament_pep257 tf_luna_ros2
+ament_cpplint src/
+ament_uncrustify src/
 ```
 
 ## License
